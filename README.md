@@ -1,12 +1,21 @@
-# MyVPN Android App (GitHub Cloud APK Builder)
+# MyVPN (Android, WireGuard)
 
-This repository contains a complete Android VPN client built with `android.net.VpnService` and Jetpack Compose, pre-configured with **GitHub Actions** to automatically build an installable `.apk` in the cloud.
+A real WireGuard VPN client (official `wireguard-android` tunnel library) with a multi-server, country-grouped list.
 
-## How to Install on Your Android Phone via GitHub
+## Build the APK on GitHub
+1. Create a GitHub repo and upload everything in this folder (keep `.github/workflows/android-apk.yml`).
+2. Actions tab → "Build & Release Android APK" runs automatically (~3–5 min).
+3. On your phone open the repo's **Releases**, download `MyVPN-debug.apk`, install it.
+   (A debug-signed APK; Android will ask you to allow installs from your browser.)
 
-1. **Create a new GitHub repository** and push or upload all files from this folder (including the `.github/workflows/android-apk.yml` file).
-2. Open the **Actions** tab in your GitHub repository. The **Build & Release Android APK** workflow will run automatically (takes ~2–3 minutes).
-3. Once the workflow finishes with a green checkmark:
-   - Open your repository's **Releases** section on your Android phone (via mobile browser or the GitHub Android app).
-   - Tap **`MyVPN-debug.apk`** under **Assets** to download the APK directly to your phone.
-   - Tap the downloaded `.apk` notification and allow installation from your browser/GitHub app when prompted by Android.
+## Adding servers (this is where "world VPNs" come from)
+The app contains no servers; you supply WireGuard `.conf` files:
+- Your own VPS (PiVPN, wg-easy, Algo, etc.)
+- A provider that offers WireGuard config downloads (Mullvad, ProtonVPN, IVPN, Windscribe, ...)
+
+In the app: **Import .conf files** (multi-select) or **Paste config**.
+Name files with a country prefix — `us-nyc-01.conf`, `de-berlin.conf`, `jp_tokyo.conf` — and they are
+grouped by country with flags. Tap a server, then the big button. Tapping another server while
+connected switches live.
+
+Configs contain private keys; they are stored in encrypted preferences on the device.
