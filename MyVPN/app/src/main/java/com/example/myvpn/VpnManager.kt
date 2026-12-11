@@ -4,6 +4,7 @@ import android.content.Context
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,11 +27,20 @@ object VpnManager {
 
     data class Status(
         val state: State = State.DISCONNECTED,
+        val serverId: String = "",
         val serverName: String = "",
         val rx: Long = 0,
         val tx: Long = 0,
         val since: Long = 0,
+        /** Epoch millis of the latest WireGuard handshake with the peer, 0 if none yet. */
+        val handshakeEpochMillis: Long = 0,
         val error: String? = null
+    )
+
+    /** Real system Always-On VPN / lockdown state, as reported by the backend. */
+    data class SystemVpnStatus(
+        val alwaysOn: Boolean? = null,
+        val lockdown: Boolean? = null
     )
 
     private const val TUNNEL_NAME = "myvpn"
@@ -43,6 +53,9 @@ object VpnManager {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
 
+    private val _systemStatus = MutableStateFlow(SystemVpnStatus())
+    val systemStatus: StateFlow<SystemVpnStatus> = _systemStatus.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private var backend: GoBackend? = null
@@ -50,6 +63,20 @@ object VpnManager {
 
     private fun backend(ctx: Context): GoBackend =
         backend ?: GoBackend(ctx.applicationContext).also { backend = it }
+
+    /** True when the WireGuard tunnel interface is currently up (any process can ask). */
+    fun isRunning(ctx: Context): Boolean = try {
+        backend(ctx).runningTunnelNames.contains(TUNNEL_NAME)
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun publishSurfaces(ctx: Context) {
+        try {
+            VpnToggle.refreshSurfaces(ctx.applicationContext)
+        } catch (_: Throwable) {
+        }
+    }
 
     /** If the tunnel is still up from a previous app session, reflect that in the UI. */
     fun sync(ctx: Context) {
@@ -60,12 +87,21 @@ object VpnManager {
                     if (b.runningTunnelNames.contains(TUNNEL_NAME) &&
                         _status.value.state == State.DISCONNECTED
                     ) {
-                        _status.value = Status(State.CONNECTED, "Active tunnel", since = System.currentTimeMillis())
+                        val last = AppSettings(ctx).load()
+                        _status.value = Status(
+                            State.CONNECTED,
+                            serverId = last.lastServerId,
+                            serverName = last.lastServerName.ifBlank { "Active tunnel" },
+                            since = System.currentTimeMillis()
+                        )
                         startStats(b)
+                        AppLog.add("VPN", "synced active tunnel (${last.lastServerName})")
+                        publishSurfaces(ctx)
                     }
                 } catch (_: Exception) {
                 }
             }
+            refreshSystemStatus(ctx)
         }
     }
 
@@ -73,17 +109,28 @@ object VpnManager {
         scope.launch {
             lock.withLock {
                 statsJob?.cancel()
-                _status.value = Status(State.CONNECTING, server.name)
+                _status.value = Status(State.CONNECTING, serverId = server.id, serverName = server.name)
                 try {
                     val b = backend(ctx)
                     val cfg = Config.parse(ByteArrayInputStream(server.config.toByteArray()))
                     b.setState(tunnel, Tunnel.State.UP, cfg)
-                    _status.value = Status(State.CONNECTED, server.name, since = System.currentTimeMillis())
+                    _status.value = Status(
+                        State.CONNECTED, serverId = server.id, serverName = server.name,
+                        since = System.currentTimeMillis()
+                    )
+                    AppLog.add("VPN", "connected to ${server.name}")
+                    publishSurfaces(ctx)
                     startStats(b)
                 } catch (e: Exception) {
-                    _status.value = Status(State.ERROR, server.name, error = e.localizedMessage ?: e.toString())
+                    _status.value = Status(
+                        State.ERROR, serverId = server.id, serverName = server.name,
+                        error = e.localizedMessage ?: e.toString()
+                    )
+                    AppLog.add("VPN", "connect to ${server.name} failed: ${e.localizedMessage}")
+                    publishSurfaces(ctx)
                 }
             }
+            refreshSystemStatus(ctx)
         }
     }
 
@@ -94,9 +141,31 @@ object VpnManager {
                 try {
                     backend(ctx).setState(tunnel, Tunnel.State.DOWN, null)
                     _status.value = Status()
+                    AppLog.add("VPN", "disconnected")
+                    publishSurfaces(ctx)
                 } catch (e: Exception) {
                     _status.value = Status(State.ERROR, error = e.localizedMessage ?: e.toString())
+                    AppLog.add("VPN", "disconnect failed: ${e.localizedMessage}")
+                    publishSurfaces(ctx)
                 }
+            }
+            refreshSystemStatus(ctx)
+        }
+    }
+
+    /** Re-reads Android's Always-On / lockdown VPN state and publishes it. */
+    fun refreshSystemStatus(ctx: Context) {
+        scope.launch {
+            try {
+                val b = backend(ctx)
+                _systemStatus.value = SystemVpnStatus(
+                    alwaysOn = b.isAlwaysOn,
+                    lockdown = b.isLockdownEnabled
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _systemStatus.value = SystemVpnStatus()
             }
         }
     }
@@ -107,8 +176,18 @@ object VpnManager {
             while (isActive) {
                 try {
                     val s = b.getStatistics(tunnel)
-                    _status.update { it.copy(rx = s.totalRx(), tx = s.totalTx()) }
-                } catch (_: Exception) {
+                    val peerKey = s.peers().firstOrNull()
+                    val handshake = peerKey?.let { s.peer(it)?.latestHandshakeEpochMillis() } ?: 0L
+                    _status.update {
+                        if (it.state == State.CONNECTED) it.copy(
+                            rx = s.totalRx(), tx = s.totalTx(),
+                            handshakeEpochMillis = handshake
+                        ) else it
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Statistics can briefly fail right after connect / during switch.
                 }
                 delay(1000)
             }
