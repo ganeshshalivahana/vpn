@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- CameraX ImageProxy.getImage is used for ML Kit QR scanning in QrScanActivity
+         (the call site is annotated with @OptIn; this silences the detector, which
+         cannot see the opt-in through the analyzer lambda). -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.camera.core.ExperimentalGetImage" />
+    </issue>
+</lint>

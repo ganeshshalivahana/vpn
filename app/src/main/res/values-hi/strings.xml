@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyVPN</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_servers">सर्वर</string>
+    <string name="nav_tools">टूल्स</string>
+    <string name="nav_settings">सेटिंग</string>
+    <string name="widget_disconnected">● डिस्कनेक्ट</string>
+    <string name="widget_connected">● कनेक्टेड</string>
+    <string name="widget_connecting">● कनेक्ट हो रहा है…</string>
+    <string name="widget_error">● त्रुटि</string>
+    <string name="widget_connect">कनेक्ट</string>
+    <string name="widget_disconnect">डिस्कनेक्ट</string>
+    <string name="widget_no_server">कोई सर्वर नहीं चुना</string>
+    <string name="onboarding_skip">छोड़ें</string>
+    <string name="onboarding_next">आगे</string>
+    <string name="onboarding_finish">MyVPN शुरू करें</string>
+</resources>
