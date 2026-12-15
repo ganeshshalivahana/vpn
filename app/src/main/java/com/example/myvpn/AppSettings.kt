@@ -66,7 +66,7 @@ data class AppSettingsData(
     val homeLon: String = "",
     val geofenceRadiusM: Int = 250,
     val webDavAutoBackup: Boolean = false,
-    val updateRepo: String = "ganeshshalivahana/my-vpn-android",
+    val updateRepo: String = "ganeshshalivahana/vpn",
     val lastSeenVersion: String = "",
     /** Persisted SAF tree URI of a watched folder (Downloads), "" = off. */
     val downloadsTreeUri: String = "",
@@ -170,8 +170,8 @@ class AppSettings(context: Context) {
             homeLon = prefs.getString("homeLon", "") ?: "",
             geofenceRadiusM = prefs.getInt("geofenceRadiusM", 250),
             webDavAutoBackup = prefs.getBoolean("webDavAutoBackup", false),
-            updateRepo = prefs.getString("updateRepo", "ganeshshalivahana/my-vpn-android")
-                ?: "ganeshshalivahana/my-vpn-android",
+            updateRepo = prefs.getString("updateRepo", "ganeshshalivahana/vpn")
+                ?: "ganeshshalivahana/vpn",
             lastSeenVersion = prefs.getString("lastSeenVersion", "") ?: "",
             downloadsTreeUri = prefs.getString("downloadsTreeUri", "") ?: "",
             disableIpv6 = prefs.getBoolean("disableIpv6", false),

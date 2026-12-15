@@ -242,7 +242,7 @@ class MainActivity : FragmentActivity() {
     private var geofenceRadiusTxt by mutableStateOf("250")
     private var webDavAutoBackup by mutableStateOf(false)
     private var backupPass by mutableStateOf("")
-    private var updateRepoText by mutableStateOf("ganeshshalivahana/my-vpn-android")
+    private var updateRepoText by mutableStateOf("ganeshshalivahana/vpn")
     private var slowdownEnabled by mutableStateOf(true)
     private var dataCapText by mutableStateOf("")
     private var ipv6OnlyState by mutableStateOf(false)
